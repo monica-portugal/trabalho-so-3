@@ -1,0 +1,6 @@
+# Cenario 3: Segunda oportunidade e ponteiro circular (CLOCK)
+# Parametros: --vpages 10 --pframes 5 --threshold 1 (4 frames uteis)
+200,20,0,[1,2,3,4]
+200,20,0,[5,6]
+200,20,0,[3,7]
+200,0,0,[5,3,8]

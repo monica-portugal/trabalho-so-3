@@ -1,0 +1,170 @@
+========================================================================
+GUIA RAPIDO DE COMANDOS PARA A DEFESA — SO2026-T2 (OSSIM)
+========================================================================
+
+dar permissões:
+chmod +x run_tests.sh
+
+------------------------------------------------------------------------
+0. PREPARACAO RAPIDA (SEMPRE QUE ABRIRES O TERMINAL)
+------------------------------------------------------------------------
+Ir para a pasta do projeto:
+cd /tmp/tmp.aDi4YoMbEf/SO2026-T2-codigo-base
+
+Compilar (caso o professor peca para alterar algo no codigo e testar):
+cmake --build cmake-build-debug --target ossim application
+
+Limpar processos/sockets presos (se der erro de ligacao ou "Address already in use"):
+pkill -INT ossim 2>/dev/null; rm -f /tmp/scheduler.sock
+
+
+------------------------------------------------------------------------
+1. USAR O SCRIPT AUTOMATICO (run_tests.sh)
+------------------------------------------------------------------------
+Correr todos os 5 testes + mostrar todas as provas [EVICT]:
+./run_tests.sh
+
+Correr apenas um teste especifico (1, 2, 3, 4 ou 5):
+./run_tests.sh 1    # basico.csv
+./run_tests.sh 2    # localidade_lru.csv
+./run_tests.sh 3    # dirty_nru.csv
+./run_tests.sh 4    # segunda_chance_clock.csv
+./run_tests.sh 5    # RR com 3 apps em simultaneo
+
+Voltar a mostrar apenas os logs [EVICT] da ultima execucao:
+./run_tests.sh evicts
+
+
+------------------------------------------------------------------------
+2. CORRER APENAS 1 TESTE COM 1 ALGORITMO ESPECIFICO
+------------------------------------------------------------------------
+(Substitui ALGO por: FIFO, RANDOM, LRU, NRU ou CLOCK)
+(Substitui CENARIO por um dos ficheiros em cenarios/*.csv)
+
+--- Comando rapido num unico bloco (mostra [EVICT] e stats:) ---
+rm -f /tmp/scheduler.sock
+./cmake-build-debug/ossim --vpages 30 --pframes 5 --threshold 1 --sched FIFO --vm LRU > /tmp/out.log 2>&1 &
+PID=$!
+sleep 0.3
+./cmake-build-debug/application cenarios/localidade_lru.csv > /dev/null
+sleep 0.2
+kill -INT $PID 2>/dev/null; wait $PID 2>/dev/null
+grep -E "EVICT|stats:" /tmp/out.log
+
+--- Exemplos prontos a colar ---
+# So CLOCK no cenario de segunda chance:
+rm -f /tmp/scheduler.sock
+./cmake-build-debug/ossim --vpages 30 --pframes 5 --threshold 1 --sched FIFO --vm CLOCK > /tmp/out.log 2>&1 &
+PID=$!; sleep 0.3; ./cmake-build-debug/application cenarios/segunda_chance_clock.csv > /dev/null; sleep 0.2; kill -INT $PID 2>/dev/null; wait $PID 2>/dev/null
+grep -E "EVICT|stats:" /tmp/out.log
+
+# So NRU no cenario de paginas dirty:
+rm -f /tmp/scheduler.sock
+./cmake-build-debug/ossim --vpages 30 --pframes 5 --threshold 1 --sched FIFO --vm NRU > /tmp/out.log 2>&1 &
+PID=$!; sleep 0.3; ./cmake-build-debug/application cenarios/dirty_nru.csv > /dev/null; sleep 0.2; kill -INT $PID 2>/dev/null; wait $PID 2>/dev/null
+grep -E "EVICT|stats:" /tmp/out.log
+
+
+------------------------------------------------------------------------
+3. CORRER 2, 3 OU MAIS APLICACOES EM SIMULTANEO
+------------------------------------------------------------------------
+Nota: o "&" no fim de cada linha da application lanca os processos em paralelo.
+Podes trocar "--sched RR" por "--sched FIFO" se o professor pedir.
+
+--- 2 Aplicacoes em simultaneo (com 1 algoritmo a escolha, ex: NRU) ---
+rm -f /tmp/scheduler.sock
+./cmake-build-debug/ossim --vpages 30 --pframes 12 --threshold 2 --sched RR --vm NRU > /tmp/out2.log 2>&1 &
+PID=$!
+sleep 0.3
+./cmake-build-debug/application cenarios/app_cpu_intenso.csv > /dev/null & P1=$!
+./cmake-build-debug/application cenarios/app_escrita_pesada.csv > /dev/null & P2=$!
+wait $P1 $P2
+sleep 0.2
+kill -INT $PID 2>/dev/null; wait $PID 2>/dev/null
+grep "stats:" /tmp/out2.log | tail -n 1
+
+--- 3 Aplicacoes em simultaneo (com 1 algoritmo a escolha, ex: LRU) ---
+rm -f /tmp/scheduler.sock
+./cmake-build-debug/ossim --vpages 30 --pframes 16 --threshold 3 --sched RR --vm LRU > /tmp/out3.log 2>&1 &
+PID=$!
+sleep 0.3
+./cmake-build-debug/application cenarios/app_cpu_intenso.csv > /dev/null & P1=$!
+./cmake-build-debug/application cenarios/app_escrita_pesada.csv > /dev/null & P2=$!
+./cmake-build-debug/application cenarios/app_localidade.csv > /dev/null & P3=$!
+wait $P1 $P2 $P3
+sleep 0.2
+kill -INT $PID 2>/dev/null; wait $PID 2>/dev/null
+grep "stats:" /tmp/out3.log | tail -n 1
+
+--- 4 Aplicacoes em simultaneo (ou a mesma app lancada varias vezes) ---
+rm -f /tmp/scheduler.sock
+./cmake-build-debug/ossim --vpages 30 --pframes 16 --threshold 3 --sched RR --vm CLOCK > /tmp/out4.log 2>&1 &
+PID=$!
+sleep 0.3
+./cmake-build-debug/application cenarios/app_cpu_intenso.csv > /dev/null & P1=$!
+./cmake-build-debug/application cenarios/app_escrita_pesada.csv > /dev/null & P2=$!
+./cmake-build-debug/application cenarios/app_localidade.csv > /dev/null & P3=$!
+./cmake-build-debug/application cenarios/localidade_lru.csv > /dev/null & P4=$!
+wait $P1 $P2 $P3 $P4
+sleep 0.2
+kill -INT $PID 2>/dev/null; wait $PID 2>/dev/null
+grep "stats:" /tmp/out4.log | tail -n 1
+
+
+------------------------------------------------------------------------
+4. COMPARAR TODOS OS 5 ALGORITMOS NUM CENARIO / PARAMETROS NOVOS
+------------------------------------------------------------------------
+(Se o professor disser: "Mostrem-me o cenario X com pframes=10 e threshold=2")
+
+for algo in FIFO RANDOM LRU NRU CLOCK; do
+  rm -f /tmp/scheduler.sock
+  ./cmake-build-debug/ossim --vpages 30 --pframes 10 --threshold 2 --sched FIFO --vm $algo > /tmp/cmp_${algo}.log 2>&1 &
+  PID=$!
+  sleep 0.3
+  ./cmake-build-debug/application cenarios/localidade_lru.csv > /dev/null
+  sleep 0.2
+  kill -INT $PID 2>/dev/null; wait $PID 2>/dev/null
+  grep "stats:" /tmp/cmp_${algo}.log | tail -n 1
+done
+
+
+------------------------------------------------------------------------
+5. VER LOGS DETALHADOS E PROVAS DE EVICCAO
+------------------------------------------------------------------------
+Ver todas as linhas de log do ultimo teste corrido (/tmp/out.log):
+cat /tmp/out.log
+
+Ver apenas as eviccoes do ultimo teste:
+grep "\[EVICT" /tmp/out.log
+
+Ver apenas as primeiras 10 ou ultimas 10 eviccoes:
+grep "\[EVICT" /tmp/out.log | head -n 10
+grep "\[EVICT" /tmp/out.log | tail -n 10
+
+Ver o conteudo de um ficheiro de cenario (se o professor perguntar o que faz):
+cat cenarios/dirty_nru.csv
+
+
+------------------------------------------------------------------------
+6. LISTAGEM DE CENARIOS DISPONIVEIS (pasta cenarios/)
+------------------------------------------------------------------------
+- cenarios/basico.csv                 -> 13 paginas distintas, sem repeticao (baseline)
+- cenarios/localidade_lru.csv         -> working set {1,2,3} + paginas frias 4..12 (favorece LRU)
+- cenarios/dirty_nru.csv              -> paginas sujas (-1,-2) vs limpas 5..8 (favorece NRU)
+- cenarios/segunda_chance_clock.csv   -> acesso extra a pagina 3 para 2a chance (favorece CLOCK/LRU)
+- cenarios/app_cpu_intenso.csv        -> app para teste multi-processo RR
+- cenarios/app_escrita_pesada.csv     -> app com muitas escritas para teste RR
+- cenarios/app_localidade.csv         -> app com localidade para teste RR
+
+
+------------------------------------------------------------------------
+7. EMERGENCIAS NA DEFESA
+------------------------------------------------------------------------
+Se ./run_tests.sh der erro "\r: command not found" (ficheiro guardado em CRLF):
+sed -i 's/\r$//' run_tests.sh && chmod +x run_tests.sh
+
+Se ./run_tests.sh der "Permission denied":
+chmod +x run_tests.sh
+
+Se o ossim ficar pendurado ou o socket bloquear:
+pkill -9 ossim 2>/dev/null; rm -f /tmp/scheduler.sock

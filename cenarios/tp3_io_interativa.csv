@@ -1,0 +1,5 @@
+# App I/O-bound: bursts curtos com bloqueio (mantem prioridade alta no MLFQ)
+100,150,0,[1,-2,3]
+100,150,0,[1,2,-4]
+100,150,0,[1,3,-5]
+100,0,0,[1,2,3]
